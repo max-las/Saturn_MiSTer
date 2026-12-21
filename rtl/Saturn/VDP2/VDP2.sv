@@ -144,11 +144,6 @@ module VDP2 (
 	parameter VS_START_PAL_224  = 10'h103;
 	parameter VS_START_PAL_240  = 10'h10B;
 	parameter VS_START_PAL_256  = 10'h113;
-	parameter VS_END_NTSC_224   = /*VS_START_NTSC_224*/10'h1E6 + 10'd3;
-	parameter VS_END_NTSC_240   = /*VS_START_NTSC_240*/10'h1EE + 10'd3;
-	parameter VS_END_PAL_224    = /*VS_START_PAL_224*/10'h1CA + 10'd3;
-	parameter VS_END_PAL_240    = /*VS_START_PAL_240*/10'h1D2 + 10'd3;
-	parameter VS_END_PAL_256    = /*VS_START_PAL_256*/10'h1DA + 10'd3;
 	parameter VBL_START_224     = 10'h0E0;
 	parameter VBL_START_240     = 10'h0F0;
 	parameter VBL_START_256     = 10'h100;
@@ -232,11 +227,7 @@ module VDP2 (
 	wire [9:0] VBL_START = HRES[2] ? 10'h1E0 : (!VRES[1] || !PAL ? (!VRES[0] ? VBL_START_224 : VBL_START_240) : VBL_START_256) << 1;
 	wire [9:0] VS_NTSC_START  = (!VRES[1] ? (!VRES[0] ? VS_START_NTSC_224 : VS_START_NTSC_240) : VS_START_NTSC_240);
 	wire [9:0] VS_PAL_START  = (!VRES[1] ? (!VRES[0] ? VS_START_PAL_224 : VS_START_PAL_240) : VS_START_PAL_256);
-	wire [9:0] VS_NTSC_END    = !VRES[1] ? (!VRES[0] ? VS_END_NTSC_224 : VS_END_NTSC_240) : VS_END_NTSC_240;
-	wire [9:0] VS_PAL_END    = !VRES[1] ? (!VRES[0] ? VS_END_PAL_224 : VS_END_PAL_240) : VS_END_PAL_256;
 	wire [9:0] VS_START  = (PAL ? VS_PAL_START : VS_NTSC_START) - (!NNI        ? 10'd1 : 10'd0);
-	wire [9:0] VS_END    = (PAL ? VS_PAL_END   : VS_NTSC_END  ) - (!NNI && ODD ? 10'd1 : 10'd0);
-	wire [9:0] VSYNC_HSTART = REGS.TVMD.LSMD[1] && ODD ? HS_MID : HS_START;
 //	wire [8:0] VBORD_START  = !VRES[1] ? (!VRES[0] ? 9'd263-9'd12 : 9'd263-9'd4) : 9'd313-9'd0;
 //	wire [8:0] VBORD_END  = !VRES[1] ? (!VRES[0] ? 9'd224+9'd12 : 9'd240+9'd4) : 9'd256+9'd0;
 	wire [9:0] INC_LINE  = HRES[2] ? 10'h001 : 10'h002;
@@ -251,7 +242,17 @@ module VDP2 (
 	bit          INTERLACE_INT;
 	bit          ODD;
 	bit          VSYNC;
+	bit          VSYNC_HALF;
+	bit  [ 1: 0] VSYNC_CNT;
 	bit          HSYNC;
+	
+	//VSYNC lasts exactly 3 lines in every field. It starts at HSYNC, or half a line later in odd interlaced fields.
+	//ODD toggles during VSYNC, so the start position is held until the end of the pulse.
+	wire         VS_HALF = LSMD[1] && ODD;
+	wire         VS_POS  = VSYNC ? VSYNC_HALF : VS_HALF;
+	wire         VS_TICK = VS_POS ? (DOT_CE_F && H_CNT == HS_MID - 9'd1) : (DOT_CE_R && H_CNT == HS_START - 9'd1);
+	//VCT isn't incremented yet at HS_START if HSYNC starts before VINC_DOT1 (PAL 320)
+	wire [ 9: 0] VS_LINE = VS_START - 10'd1 - (!VS_HALF && HS_START <= VINC_DOT1 ? 10'd1 : 10'd0);
 	always @(posedge CLK or negedge RST_N) begin
 		bit  [ 1: 0] VRES_LATCH0,VRES_LATCH1;
 		bit          F;
@@ -268,6 +269,8 @@ module VDP2 (
 			ODD <= 0;
 			HSYNC <= 0;
 			VSYNC <= 0;
+			VSYNC_HALF <= 0;
+			VSYNC_CNT <= '0;
 			F <= 0;
 		end else if (!RES_N) begin
 			{HCT9,HCT} <= 10'h3B0;
@@ -281,6 +284,8 @@ module VDP2 (
 			ODD <= 1;
 			HSYNC <= 0;
 			VSYNC <= 1;
+			VSYNC_HALF <= 0;
+			VSYNC_CNT <= 2'd2;
 			F <= 0;
 		end else begin
 		if (DOT_CE_R) begin
@@ -322,14 +327,6 @@ module VDP2 (
 				HSYNC <= 0;
 			end
 
-			if (H_CNT == VSYNC_HSTART - 1) begin
-				if (VCT == VS_START - 10'd1) begin
-					VSYNC <= 1;
-				end else if (VCT == VS_END - 10'd1) begin
-					VSYNC <= 0;
-				end
-			end
-			
 			if (H_CNT == HBL_START - 1) begin
 				HB_INT <= 1;
 			end else if (H_CNT == HBL_END) begin
@@ -360,13 +357,19 @@ module VDP2 (
 			HRES <= REGS.TVMD.HRESO[2:0];
 			VRES_LATCH0 <= REGS.TVMD.VRESO[1:0] & {PAL,1'b1}; VRES_LATCH1 <= VRES_LATCH0;	VRES <= VRES_LATCH1;
 			DISP <= REGS.TVMD.DISP;
-		end else if (DOT_CE_F) begin
-			if (ODD && H_CNT == VSYNC_HSTART - 1) begin
-				if (VCT == VS_START - 10'd1) begin
+		end
+		
+		if (VS_TICK) begin
+			if (!VSYNC) begin
+				if (VCT == VS_LINE) begin
 					VSYNC <= 1;
-				end else if (VCT == VS_END - 10'd1) begin
-					VSYNC <= 0;
+					VSYNC_HALF <= VS_HALF;
+					VSYNC_CNT <= 2'd2;
 				end
+			end else if (!VSYNC_CNT) begin
+				VSYNC <= 0;
+			end else begin
+				VSYNC_CNT <= VSYNC_CNT - 2'd1;
 			end
 		end
 		end
