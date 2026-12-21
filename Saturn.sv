@@ -565,6 +565,14 @@ module emu
 		end
 	end
 	
+`ifdef MISTER_USER_PP
+	//SMPC port pins set as outputs are push-pull on the real hardware: drive them high too, not only low.
+	//With open-drain pins, TH rises too slowly through SNAC level shifters for the SMPC, which reads the pad 2 us after changing TH.
+	always @(posedge clk_sys) begin
+		USER_PP <= snac ? {SMPC_DDR1[5], SMPC_DDR1[2], SMPC_DDR1[6], SMPC_DDR1[3], SMPC_DDR1[4], SMPC_DDR1[0], SMPC_DDR1[1]} : 7'd0;
+	end
+`endif
+	
 	
 	wire [24: 0] MEM_A;
 	wire [31: 0] MEM_DI;
