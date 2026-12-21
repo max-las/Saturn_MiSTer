@@ -156,4 +156,12 @@ input         UART_DSR,
 input   [6:0] USER_IN,
 output  [6:0] USER_OUT,
 
+`ifdef MISTER_USER_PP
+// Push-pull mode for User port pins.
+// 1 - drive the pin high while USER_OUT is 1 (faster rising edge),
+// 0 - release it while USER_OUT is 1 (open-drain).
+// Set it to 1 only while nothing else drives the pin.
+output  [6:0] USER_PP,
+`endif
+
 input         OSD_STATUS

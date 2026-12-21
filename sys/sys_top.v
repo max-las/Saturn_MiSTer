@@ -1667,13 +1667,13 @@ audio_out audio_out
 
 ////////////////  User I/O (USB 3.0 connector) /////////////////////////
 
-assign USER_IO[0] =                       !user_out[0]  ? 1'b0 : 1'bZ;
-assign USER_IO[1] =                       !user_out[1]  ? 1'b0 : 1'bZ;
-assign USER_IO[2] = !(SW[1] ? HDMI_I2S   : user_out[2]) ? 1'b0 : 1'bZ;
-assign USER_IO[3] =                       !user_out[3]  ? 1'b0 : 1'bZ;
-assign USER_IO[4] = !(SW[1] ? HDMI_SCLK  : user_out[4]) ? 1'b0 : 1'bZ;
-assign USER_IO[5] = !(SW[1] ? HDMI_LRCLK : user_out[5]) ? 1'b0 : 1'bZ;
-assign USER_IO[6] =                       !user_out[6]  ? 1'b0 : 1'bZ;
+assign USER_IO[0] =                       !user_out[0]  ? 1'b0 : user_pp[0] ? 1'b1 : 1'bZ;
+assign USER_IO[1] =                       !user_out[1]  ? 1'b0 : user_pp[1] ? 1'b1 : 1'bZ;
+assign USER_IO[2] = !(SW[1] ? HDMI_I2S   : user_out[2]) ? 1'b0 : (~SW[1] & user_pp[2]) ? 1'b1 : 1'bZ;
+assign USER_IO[3] =                       !user_out[3]  ? 1'b0 : user_pp[3] ? 1'b1 : 1'bZ;
+assign USER_IO[4] = !(SW[1] ? HDMI_SCLK  : user_out[4]) ? 1'b0 : (~SW[1] & user_pp[4]) ? 1'b1 : 1'bZ;
+assign USER_IO[5] = !(SW[1] ? HDMI_LRCLK : user_out[5]) ? 1'b0 : (~SW[1] & user_pp[5]) ? 1'b1 : 1'bZ;
+assign USER_IO[6] =                       !user_out[6]  ? 1'b0 : user_pp[6] ? 1'b1 : 1'bZ;
 
 assign user_in[0] =         USER_IO[0];
 assign user_in[1] =         USER_IO[1];
@@ -1717,6 +1717,11 @@ sync_fix sync_v(clk_vid, vs_emu, vs_fix);
 sync_fix sync_h(clk_vid, hs_emu, hs_fix);
 
 wire  [6:0] user_out, user_in;
+`ifdef MISTER_USER_PP
+wire  [6:0] user_pp;
+`else
+wire  [6:0] user_pp = 7'd0;
+`endif
 
 assign clk_ihdmi= clk_vid;
 assign ce_hpix  = vga_ce_sl;
@@ -1886,6 +1891,9 @@ emu emu
 	.UART_DTR(uart_dsr),
 	.UART_DSR(uart_dtr),
 
+`ifdef MISTER_USER_PP
+	.USER_PP(user_pp),
+`endif
 	.USER_OUT(user_out),
 	.USER_IN(user_in)
 );
