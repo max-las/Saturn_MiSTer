@@ -93,6 +93,9 @@ Le premier commit de cette branche (`sys: …`) est la copie de la modification 
 ## 9. Limites
 
 - L'explication électrique de la partie 5 n'a pas été mesurée à l'oscilloscope. Elle est cohérente avec la simulation et avec l'essai sur le matériel, mais seul un oscilloscope branché sur TH la confirmerait.
+- **On ne sait pas à partir de quelle tension la manette voit un 1.** La poussée du MiSTer amène TH vers 2 à 2,6 V seulement, parce que le transistor du convertisseur se coupe à ce niveau. C'est ce qui protège le MiSTer du 5 V. La suite de la montée se fait par la résistance de rappel. Le correctif marche donc vite si la manette voit un 1 dès 2 à 2,5 V. Sinon, il raccourcit seulement l'attente, de moitié environ. Or la puce de la manette est une puce Sega sur mesure (marquée 315-5789A sur une manette japonaise), sans documentation publique. Les copies faites par des amateurs utilisent des 74HC153. Une puce de ce type n'est garantie de voir un 1 qu'à partir de 3,5 V, même si en pratique elle bascule plutôt vers 2,5 V. Personne n'a publié de mesure sur la vraie manette.
+- **Seule une manette standard a été essayée.** La manette 3D (Multi Controller) contient une autre puce, elle aussi non documentée. Les autres versions de la manette standard (américaine, européenne) n'ont pas été ouvertes non plus. Le pistolet n'est pas concerné, puisque le MiSTer y lâche TH.
+- **Pour confirmer**, il faudrait regarder TH côté manette à l'oscilloscope, pour voir à quelle tension la manette change de réponse. Il faudrait aussi essayer une manette 3D et une manette d'une autre version.
 - L'essai sur matériel a été fait avec une première version du correctif, sans l'option `MISTER_USER_PP`. La logique est identique : la version en option ne change que la façon de l'activer.
 - Le correctif ne change rien si le défaut vient d'autre chose, par exemple un convertisseur défectueux, un mauvais câble ou une manette abîmée.
 

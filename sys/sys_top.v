@@ -1667,6 +1667,25 @@ audio_out audio_out
 
 ////////////////  User I/O (USB 3.0 connector) /////////////////////////
 
+// USER_IO[n] is the physical User port pin n. "assign" connects it permanently to the
+// expression on the right, which is re-evaluated as soon as any of its inputs changes.
+// "c ? a : b" means "if c is 1 then a, else b"; chained, the first true condition wins.
+// 1'b0 = drive the pin low, 1'b1 = drive the pin high, 1'bZ = do not drive it at all
+// (high impedance: the pin is released and whatever is connected outside sets its level).
+//
+// Lines for pins 0, 1, 3 and 6 read:
+//   !user_out[n] ? 1'b0      if the core outputs 0 on this pin ("!" = not), drive it low;
+//   : user_pp[n] ? 1'b1      otherwise, if the core asked for push-pull, drive it high;
+//   : 1'bZ                   otherwise release it (open-drain, the only choice before this change).
+//
+// Pins 2, 4 and 5 can also carry the digital audio signals HDMI_I2S, HDMI_SCLK and HDMI_LRCLK.
+// This happens when switch SW[1] of the DE10-Nano board is on: "SW[1] ? HDMI_... : user_out[n]"
+// picks the audio signal instead of the core's value. For these pins the push-pull condition is
+// "~SW[1] & user_pp[n]" ("~" = not, "&" = and): push high only if the pin is not used for audio
+// AND the core asked for it. With SW[1] on, audio keeps working exactly as before (open-drain).
+//
+// When the core does not define MISTER_USER_PP, user_pp is always 0 (see its declaration below),
+// so the "user_pp" test is always false and every line gives the same result as before.
 assign USER_IO[0] =                       !user_out[0]  ? 1'b0 : user_pp[0] ? 1'b1 : 1'bZ;
 assign USER_IO[1] =                       !user_out[1]  ? 1'b0 : user_pp[1] ? 1'b1 : 1'bZ;
 assign USER_IO[2] = !(SW[1] ? HDMI_I2S   : user_out[2]) ? 1'b0 : (~SW[1] & user_pp[2]) ? 1'b1 : 1'bZ;
@@ -1717,9 +1736,15 @@ sync_fix sync_v(clk_vid, vs_emu, vs_fix);
 sync_fix sync_h(clk_vid, hs_emu, hs_fix);
 
 wire  [6:0] user_out, user_in;
+// user_pp: one push-pull request bit per User port pin, used by the USER_IO lines above.
+// "wire [6:0]" declares a 7-bit signal (bits 6 down to 0).
 `ifdef MISTER_USER_PP
+// The core defines MISTER_USER_PP: user_pp is driven by the core's USER_PP output
+// (connected in the "emu emu" instance below).
 wire  [6:0] user_pp;
 `else
+// "`else" covers cores without MISTER_USER_PP: user_pp is tied to 7'd0 (0 on 7 bits),
+// so no pin is ever pushed high and the User port works as before.
 wire  [6:0] user_pp = 7'd0;
 `endif
 
@@ -1891,6 +1916,8 @@ emu emu
 	.UART_DTR(uart_dsr),
 	.UART_DSR(uart_dtr),
 
+	// ".USER_PP(user_pp)" connects the core's USER_PP output to the user_pp wire of this file.
+	// The line exists only with MISTER_USER_PP, because only then does the core have a USER_PP port.
 `ifdef MISTER_USER_PP
 	.USER_PP(user_pp),
 `endif
