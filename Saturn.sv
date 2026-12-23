@@ -565,41 +565,6 @@ module emu
 		end
 	end
 	
-	//`ifdef MISTER_USER_PP: everything up to the matching `endif is compiled only if the MISTER_USER_PP
-	//macro is defined (Saturn.qsf and Saturn_DS.qsf define it). Without the macro, the compiler skips
-	//these lines as if they had been deleted, and the USER_PP output does not exist (see sys/emu_ports.vh).
-`ifdef MISTER_USER_PP
-	//SMPC port pins set as outputs are push-pull on the real hardware: boost them high at each rising edge too, not only drive them low.
-	//With open-drain pins, TH rises too slowly through SNAC level shifters for the SMPC, which reads the pad 2 us after changing TH.
-	//
-	//always @(posedge clk_sys) begin ... end: the statements between begin and end run once per cycle of
-	//clk_sys, the core's main clock, at the instant it goes from 0 to 1 (its "positive edge", posedge).
-	always @(posedge clk_sys) begin
-		//USER_PP <= X: store X in USER_PP, a 7-bit output of this module with one bit per User port pin
-		//(bit n = pin n). A 1 asks sys_top.v to push pin n high for ~230 ns each time USER_OUT[n] goes to 1. "<=" means the
-		//new value appears at the end of this clock cycle and then holds until the next assignment.
-		//
-		//snac ? A : 7'd0: if snac is 1, use A; otherwise use 7'd0, i.e. the number 0 written on 7 bits.
-		//snac is the SNAC option of the OSD menu (status[27], declared above). So outside SNAC mode no pin
-		//is ever pushed high, and the User port behaves exactly as before this change.
-		//
-		//A = {b6, b5, b4, b3, b2, b1, b0}: the braces join 7 single bits into one 7-bit value. The first
-		//bit listed becomes bit 6, the last one bit 0.
-		//SMPC_DDR1 is the SMPC "data direction register" of controller port 1, written by the SMPC firmware:
-		//bit = 1 means the SMPC uses that pin as an output, bit = 0 as an input. (That is why
-		//USERJOYSTICKOUT below forces input pins to 1: a 1 on USER_OUT releases the pin.)
-		//SMPC_DDR1 uses the SMPC bit order (6=TH, 5=TR, 4=TL, 3=R, 2=L, 1=D, 0=U, as in USERJOYSTICK above),
-		//but the User port pins are wired in another order. So the bits are shuffled exactly like USER_OUT:
-		//  USER_PP[6] = SMPC_DDR1[5] (TR)     USER_PP[2] = SMPC_DDR1[4] (TL)
-		//  USER_PP[5] = SMPC_DDR1[2] (L)      USER_PP[1] = SMPC_DDR1[0] (U)
-		//  USER_PP[4] = SMPC_DDR1[6] (TH)     USER_PP[0] = SMPC_DDR1[1] (D)
-		//  USER_PP[3] = SMPC_DDR1[3] (R)
-		//Result: a pin is boosted only in SNAC mode, and only while the SMPC has set it as an output.
-		USER_PP <= snac ? {SMPC_DDR1[5], SMPC_DDR1[2], SMPC_DDR1[6], SMPC_DDR1[3], SMPC_DDR1[4], SMPC_DDR1[0], SMPC_DDR1[1]} : 7'd0;
-	end
-	//`endif: end of the block that exists only with MISTER_USER_PP.
-`endif
-	
 	
 	wire [24: 0] MEM_A;
 	wire [31: 0] MEM_DI;
@@ -1069,6 +1034,41 @@ module emu
 `endif
 	
 	assign USERJOYSTICKOUT = SMPC_PDR1O | ~SMPC_DDR1;	
+	
+	//`ifdef MISTER_USER_BOOST: everything up to the matching `endif is compiled only if the MISTER_USER_BOOST
+	//macro is defined (Saturn.qsf, Saturn_DS.qsf and Saturn_Q13.qsf define it). Without the macro, the compiler skips
+	//these lines as if they had been deleted, and the USER_BOOST output does not exist (see sys/emu_ports.vh).
+`ifdef MISTER_USER_BOOST
+	//SMPC port pins set as outputs are push-pull on the real hardware: boost them high at each rising edge too, not only drive them low.
+	//With open-drain pins, TH rises too slowly through SNAC level shifters for the SMPC, which reads the pad 2 us after changing TH.
+	//
+	//always @(posedge clk_sys) begin ... end: the statements between begin and end run once per cycle of
+	//clk_sys, the core's main clock, at the instant it goes from 0 to 1 (its "positive edge", posedge).
+	always @(posedge clk_sys) begin
+		//USER_BOOST <= X: store X in USER_BOOST, a 7-bit output of this module with one bit per User port pin
+		//(bit n = pin n). A 1 asks sys_top.v to push pin n high for ~230 ns each time USER_OUT[n] goes to 1. "<=" means the
+		//new value appears at the end of this clock cycle and then holds until the next assignment.
+		//
+		//snac ? A : 7'd0: if snac is 1, use A; otherwise use 7'd0, i.e. the number 0 written on 7 bits.
+		//snac is the SNAC option of the OSD menu (status[27], declared above). So outside SNAC mode no pin
+		//is ever pushed high, and the User port behaves exactly as before this change.
+		//
+		//A = {b6, b5, b4, b3, b2, b1, b0}: the braces join 7 single bits into one 7-bit value. The first
+		//bit listed becomes bit 6, the last one bit 0.
+		//SMPC_DDR1 is the SMPC "data direction register" of controller port 1, written by the SMPC firmware:
+		//bit = 1 means the SMPC uses that pin as an output, bit = 0 as an input. (That is why
+		//USERJOYSTICKOUT just above forces input pins to 1: a 1 on USER_OUT releases the pin.)
+		//SMPC_DDR1 uses the SMPC bit order (6=TH, 5=TR, 4=TL, 3=R, 2=L, 1=D, 0=U, as in USERJOYSTICK above),
+		//but the User port pins are wired in another order. So the bits are shuffled exactly like USER_OUT:
+		//  USER_BOOST[6] = SMPC_DDR1[5] (TR)     USER_BOOST[2] = SMPC_DDR1[4] (TL)
+		//  USER_BOOST[5] = SMPC_DDR1[2] (L)      USER_BOOST[1] = SMPC_DDR1[0] (U)
+		//  USER_BOOST[4] = SMPC_DDR1[6] (TH)     USER_BOOST[0] = SMPC_DDR1[1] (D)
+		//  USER_BOOST[3] = SMPC_DDR1[3] (R)
+		//Result: a pin is boosted only in SNAC mode, and only while the SMPC has set it as an output.
+		USER_BOOST <= snac ? {SMPC_DDR1[5], SMPC_DDR1[2], SMPC_DDR1[6], SMPC_DDR1[3], SMPC_DDR1[4], SMPC_DDR1[0], SMPC_DDR1[1]} : 7'd0;
+	end
+	//`endif: end of the block that exists only with MISTER_USER_BOOST.
+`endif
 	
 `ifndef STV_BUILD
 	HPS2PAD PAD

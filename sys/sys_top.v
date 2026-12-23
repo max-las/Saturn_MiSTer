@@ -1674,66 +1674,66 @@ audio_out audio_out
 // (high impedance: the pin is released and whatever is connected outside sets its level).
 //
 // Each USER_IO line below reads:
-//   !user_out[n] ? 1'b0      if the core outputs 0 on this pin ("!" = not), drive it low;
-//   : user_pp_on[n] ? 1'b1   otherwise, during the short boost pulse, drive it high;
-//   : 1'bZ                   otherwise release it (open-drain, the only choice before this change).
+//   !user_out[n] ? 1'b0         if the core outputs 0 on this pin ("!" = not), drive it low;
+//   : user_boost_on[n] ? 1'b1   otherwise, during the short boost pulse, drive it high;
+//   : 1'bZ                      otherwise release it (open-drain, the only choice before this change).
 //
-// user_pp_on[n] is 1 only during the first ~230 ns after pin n goes to 1, and only if the core
-// set USER_PP[n]. The always block counts that time with FPGA_CLK2_50, a 50 MHz clock (20 ns per
+// user_boost_on[n] is 1 only during the first ~230 ns after pin n goes to 1, and only if the core
+// set USER_BOOST[n]. The always block counts that time with FPGA_CLK2_50, a 50 MHz clock (20 ns per
 // cycle) that runs whatever core is loaded. After the pulse the pin is released and the pull-ups
 // keep it high; the pulse only makes the rising edge fast. So a device that wrongly pulls the pin
 // low fights the FPGA for ~230 ns per rising edge, instead of for as long as the pin is 1.
 //
 // Pins 2, 4 and 5 can also carry the digital audio signals HDMI_I2S, HDMI_SCLK and HDMI_LRCLK,
-// when switch SW[1] of the DE10-Nano board is on. user_pp_req masks them with ~SW[1] ("~" = not),
+// when switch SW[1] of the DE10-Nano board is on. user_boost_req masks them with ~SW[1] ("~" = not),
 // so with SW[1] on, audio keeps working exactly as before (open-drain).
 //
-// When the core does not define MISTER_USER_PP, user_pp_on is always 0 (`else branch), so every
+// When the core does not define MISTER_USER_BOOST, user_boost_on is always 0 (`else branch), so every
 // line gives the same result as before.
-// MISTER_USER_PP: rising edge boost on the pins the core sets in USER_PP.
+// MISTER_USER_BOOST: rising edge boost on the pins the core sets in USER_BOOST.
 // When such a pin goes to 1, it is driven high for about 230 ns, then released
 // as with open-drain, and the pull-ups keep it high. A device that pulls the pin
 // low can only fight the FPGA during that pulse, not for as long as the pin is 1.
 // Pins 2, 4 and 5 are never driven high while SW[1] puts HDMI audio on them.
-wire [6:0] user_pp_req = user_out & user_pp & {1'b1, ~SW[1], ~SW[1], 1'b1, ~SW[1], 2'b11};
-wire [6:0] user_pp_on;
+wire [6:0] user_boost_on;
 
-`ifdef MISTER_USER_PP
-reg  [6:0] user_pp_s1, user_pp_s2, user_pp_done;
-reg  [3:0] user_pp_cnt[0:6];
-integer    user_pp_i;
+`ifdef MISTER_USER_BOOST
+wire [6:0] user_boost_req = user_out & user_boost & {1'b1, ~SW[1], ~SW[1], 1'b1, ~SW[1], 2'b11};
+reg  [6:0] user_boost_s1, user_boost_s2, user_boost_done;
+reg  [3:0] user_boost_cnt[0:6];
+integer    user_boost_i;
 
-// user_pp_done[n] is set 11-12 cycles of 50 MHz (220-240 ns) after user_pp_req[n] rises
+// user_boost_done[n] is set 11-12 cycles of 50 MHz (220-240 ns) after user_boost_req[n] rises
 // (resynchronization, then 10 to count), and cleared once it is seen low again.
 // A pulse of 0 shorter than ~60 ns may be missed: the next edge is then not
-// boosted and rises through the pull-ups, as without MISTER_USER_PP.
+// boosted and rises through the pull-ups, as without MISTER_USER_BOOST.
 always @(posedge FPGA_CLK2_50) begin
-	user_pp_s1 <= user_pp_req;
-	user_pp_s2 <= user_pp_s1;
-	for(user_pp_i = 0; user_pp_i < 7; user_pp_i = user_pp_i + 1) begin
-		if(~user_pp_s2[user_pp_i]) begin
-			user_pp_cnt[user_pp_i]  <= 0;
-			user_pp_done[user_pp_i] <= 0;
+	user_boost_s1 <= user_boost_req;
+	user_boost_s2 <= user_boost_s1;
+	for(user_boost_i = 0; user_boost_i < 7; user_boost_i = user_boost_i + 1) begin
+		if(~user_boost_s2[user_boost_i]) begin
+			user_boost_cnt[user_boost_i]  <= 0;
+			user_boost_done[user_boost_i] <= 0;
 		end
-		else if(~user_pp_done[user_pp_i]) begin
-			user_pp_cnt[user_pp_i]  <= user_pp_cnt[user_pp_i] + 1'd1;
-			user_pp_done[user_pp_i] <= (user_pp_cnt[user_pp_i] == 4'd9);
+		else if(~user_boost_done[user_boost_i]) begin
+			user_boost_cnt[user_boost_i]  <= user_boost_cnt[user_boost_i] + 1'd1;
+			user_boost_done[user_boost_i] <= (user_boost_cnt[user_boost_i] == 4'd9);
 		end
 	end
 end
 
-assign user_pp_on = user_pp_req & ~user_pp_done;
+assign user_boost_on = user_boost_req & ~user_boost_done;
 `else
-assign user_pp_on = 7'd0;
+assign user_boost_on = 7'd0;
 `endif
 
-assign USER_IO[0] =                       !user_out[0]  ? 1'b0 : user_pp_on[0] ? 1'b1 : 1'bZ;
-assign USER_IO[1] =                       !user_out[1]  ? 1'b0 : user_pp_on[1] ? 1'b1 : 1'bZ;
-assign USER_IO[2] = !(SW[1] ? HDMI_I2S   : user_out[2]) ? 1'b0 : user_pp_on[2] ? 1'b1 : 1'bZ;
-assign USER_IO[3] =                       !user_out[3]  ? 1'b0 : user_pp_on[3] ? 1'b1 : 1'bZ;
-assign USER_IO[4] = !(SW[1] ? HDMI_SCLK  : user_out[4]) ? 1'b0 : user_pp_on[4] ? 1'b1 : 1'bZ;
-assign USER_IO[5] = !(SW[1] ? HDMI_LRCLK : user_out[5]) ? 1'b0 : user_pp_on[5] ? 1'b1 : 1'bZ;
-assign USER_IO[6] =                       !user_out[6]  ? 1'b0 : user_pp_on[6] ? 1'b1 : 1'bZ;
+assign USER_IO[0] =                       !user_out[0]  ? 1'b0 : user_boost_on[0] ? 1'b1 : 1'bZ;
+assign USER_IO[1] =                       !user_out[1]  ? 1'b0 : user_boost_on[1] ? 1'b1 : 1'bZ;
+assign USER_IO[2] = !(SW[1] ? HDMI_I2S   : user_out[2]) ? 1'b0 : user_boost_on[2] ? 1'b1 : 1'bZ;
+assign USER_IO[3] =                       !user_out[3]  ? 1'b0 : user_boost_on[3] ? 1'b1 : 1'bZ;
+assign USER_IO[4] = !(SW[1] ? HDMI_SCLK  : user_out[4]) ? 1'b0 : user_boost_on[4] ? 1'b1 : 1'bZ;
+assign USER_IO[5] = !(SW[1] ? HDMI_LRCLK : user_out[5]) ? 1'b0 : user_boost_on[5] ? 1'b1 : 1'bZ;
+assign USER_IO[6] =                       !user_out[6]  ? 1'b0 : user_boost_on[6] ? 1'b1 : 1'bZ;
 
 assign user_in[0] =         USER_IO[0];
 assign user_in[1] =         USER_IO[1];
@@ -1777,16 +1777,14 @@ sync_fix sync_v(clk_vid, vs_emu, vs_fix);
 sync_fix sync_h(clk_vid, hs_emu, hs_fix);
 
 wire  [6:0] user_out, user_in;
-// user_pp: one rising edge boost request bit per User port pin, used by user_pp_req above.
+// user_boost: one rising edge boost request bit per User port pin, used by user_boost_req above.
 // "wire [6:0]" declares a 7-bit signal (bits 6 down to 0).
-`ifdef MISTER_USER_PP
-// The core defines MISTER_USER_PP: user_pp is driven by the core's USER_PP output
+`ifdef MISTER_USER_BOOST
+// The core defines MISTER_USER_BOOST: user_boost is driven by the core's USER_BOOST output
 // (connected in the "emu emu" instance below).
-wire  [6:0] user_pp;
-`else
-// "`else" covers cores without MISTER_USER_PP: user_pp is tied to 7'd0 (0 on 7 bits),
-// so no pin is ever pushed high and the User port works as before.
-wire  [6:0] user_pp = 7'd0;
+// Without the macro, user_boost is not declared at all: its only user, user_boost_req,
+// is inside an `ifdef MISTER_USER_BOOST block too.
+wire  [6:0] user_boost;
 `endif
 
 assign clk_ihdmi= clk_vid;
@@ -1957,10 +1955,10 @@ emu emu
 	.UART_DTR(uart_dsr),
 	.UART_DSR(uart_dtr),
 
-	// ".USER_PP(user_pp)" connects the core's USER_PP output to the user_pp wire of this file.
-	// The line exists only with MISTER_USER_PP, because only then does the core have a USER_PP port.
-`ifdef MISTER_USER_PP
-	.USER_PP(user_pp),
+	// ".USER_BOOST(user_boost)" connects the core's USER_BOOST output to the user_boost wire of this file.
+	// The line exists only with MISTER_USER_BOOST, because only then does the core have a USER_BOOST port.
+`ifdef MISTER_USER_BOOST
+	.USER_BOOST(user_boost),
 `endif
 	.USER_OUT(user_out),
 	.USER_IN(user_in)

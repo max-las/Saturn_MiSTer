@@ -158,19 +158,19 @@ output  [6:0] USER_OUT,
 
 // This file is the list of the connections ("ports") of the core's top module, emu
 // (Saturn.sv includes it with `include). Each line declares one connection.
-// `ifdef MISTER_USER_PP ... `endif: the USER_PP line below exists only when the core
-// defines the MISTER_USER_PP macro (in its .qsf file). Cores that don't define it get
+// `ifdef MISTER_USER_BOOST ... `endif: the USER_BOOST line below exists only when the core
+// defines the MISTER_USER_BOOST macro (in its .qsf file). Cores that don't define it get
 // exactly the same port list as before.
-// "output [6:0] USER_PP," declares an output of the core, 7 bits wide (bits 6 down to 0,
+// "output [6:0] USER_BOOST," declares an output of the core, 7 bits wide (bits 6 down to 0,
 // one per User port pin, same numbering as USER_OUT). The comma separates it from the
 // next port in the list.
-`ifdef MISTER_USER_PP
+`ifdef MISTER_USER_BOOST
 // Rising edge boost for User port pins.
 // 1 - when USER_OUT goes to 1, drive the pin high for ~230 ns, then release it
 //     (faster rising edge through level shifters; the pull-ups keep it high),
 // 0 - only release it (open-drain).
 // Set it to 1 only while the emulated hardware drives the pin as an output.
-output  [6:0] USER_PP,
+output  [6:0] USER_BOOST,
 `endif
 
 input         OSD_STATUS
