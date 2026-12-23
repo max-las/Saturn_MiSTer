@@ -165,10 +165,11 @@ output  [6:0] USER_OUT,
 // one per User port pin, same numbering as USER_OUT). The comma separates it from the
 // next port in the list.
 `ifdef MISTER_USER_PP
-// Push-pull mode for User port pins.
-// 1 - drive the pin high while USER_OUT is 1 (faster rising edge),
-// 0 - release it while USER_OUT is 1 (open-drain).
-// Set it to 1 only while nothing else drives the pin.
+// Rising edge boost for User port pins.
+// 1 - when USER_OUT goes to 1, drive the pin high for ~230 ns, then release it
+//     (faster rising edge through level shifters; the pull-ups keep it high),
+// 0 - only release it (open-drain).
+// Set it to 1 only while the emulated hardware drives the pin as an output.
 output  [6:0] USER_PP,
 `endif
 

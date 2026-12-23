@@ -58,8 +58,8 @@ set_global_assignment -name VERILOG_MACRO "MISTER_DISABLE_ALSA=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_DISABLE_ADAPTIVE=1"
 # Defines the Verilog macro MISTER_USER_PP for every source file of the project, as if each
 # file started with `define MISTER_USER_PP 1. The `ifdef MISTER_USER_PP blocks in sys/ and
-# Saturn.sv are then compiled in: the core gets its USER_PP output and can push User port
-# pins high. Remove this line to get the old open-drain-only User port back.
+# Saturn.sv are then compiled in: the core gets its USER_PP output and can speed up rising
+# edges on User port pins. Remove this line to get the old open-drain-only User port back.
 set_global_assignment -name VERILOG_MACRO "MISTER_USER_PP=1"
 
 source sys/sys.tcl
