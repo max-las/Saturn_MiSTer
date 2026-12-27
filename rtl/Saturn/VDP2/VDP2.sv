@@ -244,6 +244,8 @@ module VDP2 (
 	wire [9:0] JUMP_LINE   = HRES[2] ? (!HRES[0] ? 10'h3DD : 10'h3C5) - (!NNI && ODD ? 10'd2 : 10'd0) : (((!PAL ? (!VRES[0] ? 10'h1E6 : 10'h1EE) : (!VRES[1] ? (!VRES[0] ? 10'h1CA : 10'h1D2) : 10'h1DA)) - (!NNI && ODD ? 10'd1 : 10'd0)        ) << 1);
 	wire [9:0] NEXT_TO_LAST_LINE  = 10'h3FD;
 	wire [9:0] LAST_LINE  = 10'h3FF;
+	//VINC_DOTx move with HRES, so the half line is taken from the dot
+	wire [9:0] VCT_CUR  = {VCT,(HRES[2] ? VCT0 : HCT == VINC_DOT1)};
 	
 	bit          VB_INT,VBLANK;
 	bit          HB_INT,HBLANK;
@@ -289,17 +291,17 @@ module VDP2 (
 				{HCT9,HCT} <= HRES[2] && HRES[0] ? 10'h3D0 : 10'h3B0;
 			end
 			if ({HCT9,HCT} == {1'b0,VINC_DOT0} || {HCT9,HCT} == {1'b0,VINC_DOT1}) begin
-				{VCT,VCT0} <= {VCT,VCT0} + 10'd1;
-				if ({VCT,VCT0} == BREAK_LINE) begin
+				{VCT,VCT0} <= VCT_CUR + 10'd1;
+				if (VCT_CUR == BREAK_LINE) begin
 					{VCT,VCT0} <= JUMP_LINE;
 					ODD <= ~ODD;
-				end else if ({VCT,VCT0} == LAST_LINE) begin
+				end else if (VCT_CUR == LAST_LINE) begin
 					{VCT,VCT0} <= '0;
 				end
 				
-				if ({VCT,VCT0} == (VBL_START - 10'd1)) begin
+				if (VCT_CUR == (VBL_START - 10'd1)) begin
 					VBLANK <= 1;
-				end else if ({VCT,VCT0} == LAST_LINE) begin
+				end else if (VCT_CUR == LAST_LINE) begin
 					VBLANK <= 0;
 				end
 			end
@@ -349,7 +351,7 @@ module VDP2 (
 //				if ({VCT,VCT0} == LAST_LINE) begin
 //					DISP_INT2 <= REGS.TVMD.DISP;
 //				end
-				if ({VCT,VCT0} == NEXT_TO_LAST_LINE) begin
+				if (VCT_CUR == NEXT_TO_LAST_LINE) begin
 					LSMD <= REGS.TVMD.LSMD;//?
 					if (REGS.TVMD.LSMD == 2'b00) ODD <= 1;
 					if (F) INTERLACE_INT <= REGS.TVMD.LSMD[1];
