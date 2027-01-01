@@ -37,6 +37,7 @@ module SMPC
 	output     [ 6: 0] PIOA_O,
 	input      [ 6: 0] PIOA_I,
 	output     [ 6: 0] PIOA_D,
+	input              PIOA_TH_DELAY,
 	
 	output     [ 6: 0] PIOB_O,
 	input      [ 6: 0] PIOB_I,
@@ -159,7 +160,33 @@ module SMPC
 			else CYC <= {CYC[2:0],CYC[3]};
 		end
 	end
-	wire EXEC = EN & ~SBY & ~STOP;
+	
+	//Optional SMPC pause after raising TH, to make up for the slow TH rise time with open-drain
+	wire         PIOA_TH = PIOA_O[6] | ~PIOA_D[6];
+	bit  [ 1: 0] PAUSE_CNT;
+	always @(posedge CLK or negedge RST_N) begin
+		bit          PIOA_TH_OLD;
+		
+		if (!RST_N) begin
+			PIOA_TH_OLD <= 1;
+			PAUSE_CNT <= '0;
+		end
+		else if (!RESET_N) begin
+			PIOA_TH_OLD <= 1;
+			PAUSE_CNT <= '0;
+		end
+		else if (EN && CE) begin
+			if (CYC[0]) begin
+				PIOA_TH_OLD <= PIOA_TH;
+				if (PIOA_TH_DELAY && !IOSEL1 && PIOA_TH && !PIOA_TH_OLD) PAUSE_CNT <= 2'd3;
+			end
+			else if (CYC[3] && PAUSE_CNT) begin
+				PAUSE_CNT <= PAUSE_CNT - 2'd1;
+			end
+		end
+	end
+	
+	wire EXEC = EN & ~SBY & ~STOP & ~|PAUSE_CNT;
 	
 	
 	always_comb begin		
@@ -362,7 +389,7 @@ module SMPC
 			
 			TC_UPD <= 0;
 			if (CYC[3]) begin
-				if (MREG_SEL && BUS_WE) begin
+				if (MREG_SEL && BUS_WE && EXEC) begin
 					case (BUS_A[5:0])
 						6'h00: INTC0 <= BUS_DO;
 						6'h01: INTC1 <= BUS_DO;
@@ -448,11 +475,11 @@ module SMPC
 		end
 		else if (EN && CE) begin
 			if (CYC[3]) begin
-				if (IO_WR && !IO_P) begin
+				if (IO_WR && !IO_P && EXEC) begin
 					D_O[BUS_A[3:0]] <= BUS_DO[0];
 				end
 				
-				if (IO_WR && IO_P) begin
+				if (IO_WR && IO_P && EXEC) begin
 					case (BUS_A[3:0])
 						4'h0: R0_O <= BUS_DO;
 						4'h1: R1_O <= BUS_DO;
@@ -677,7 +704,7 @@ module SMPC
 						endcase
 					end
 					DBG_CMD_TIME <= DBG_CMD_TIME + 1'd1;
-					if ((INT_ACP && INT_VEC == 3'h2) || !EXEC) DBG_CMD_TIME <= '0;
+					if ((INT_ACP && INT_VEC == 3'h2) || SBY || STOP) DBG_CMD_TIME <= '0;
 					
 					DBG_CMD_WAIT <= DBG_CMD_WAIT + 1'd1;
 					if (!COMREG_INT) DBG_CMD_WAIT <= '0;

@@ -91,6 +91,8 @@ module Saturn
 	output     [ 6: 0] SMPC_DDR2,
 	
 `ifndef STV_BUILD
+	input              SMPC_TH1_DELAY,
+	
 	input              CD_CE,
 	input              CD_CDATA,
 	output             CD_HDATA,
@@ -747,6 +749,7 @@ module Saturn
 		.PIOA_I(SMPC_PDR1I),
 		.PIOA_O(SMPC_PDR1O),
 		.PIOA_D(SMPC_DDR1),
+		.PIOA_TH_DELAY(SMPC_TH1_DELAY),
 		.PIOB_I(SMPC_PDR2I),
 		.PIOB_O(SMPC_PDR2O),
 		.PIOB_D(SMPC_DDR2),

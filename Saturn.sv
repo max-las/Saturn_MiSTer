@@ -129,7 +129,7 @@ module emu
 	// 0         1         2         3          4         5         6   	   7         8         9
 	// 01234567890123456789012345678901 23456789012345678901234567890123 45678901234567890123456789012345
 	// 0123456789ABCDEFGHIJKLMNOPQRSTUV 0123456789ABCDEFGHIJKLMNOPQRSTUV
-	// XXXXXXXXXXXXXXXXXXX  XXXXXXXXXXX   XX      XXXXXXXXXXXXXXXXXXX XX XXXXXXXXXXXX    XX
+	// XXXXXXXXXXXXXXXXXXX  XXXXXXXXXXX   XX      XXXXXXXXXXXXXXXXXXX XX XXXXXXXXXXXXXX  XX
 	
 	`include "build_id.v"
 	localparam CONF_STR = {
@@ -183,6 +183,7 @@ module emu
 `ifndef STV_BUILD
 		"P2O[76],Swap Joysticks,No,Yes;",
 		"P2O[27],Pad 1 SNAC,OFF,ON;",
+		"d5P2O[77],SNAC Compatibility,Off,On;",
 		"P2-;",
 		"D5P2O[18:15],Pad 1,Digital,Virt LGun,Wheel,Mission Stick,3D Pad,Dual Mission,Mouse,Keyboard,Off;",
 		"P2-;",
@@ -841,6 +842,8 @@ module emu
 		.SMPC_DDR2(SMPC_DDR2),
 		
 `ifndef STV_BUILD
+		.SMPC_TH1_DELAY(snac & status[77]),
+		
 		.CD_CE(CD_CE),
 		.CD_CDATA(CD_CDATA),
 		.CD_HDATA(CD_HDATA),
